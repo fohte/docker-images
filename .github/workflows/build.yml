@@ -6,10 +6,12 @@ on:
     paths:
       - images/**
       - .github/workflows/build.yml
+      - .github/scripts/select-images.sh
   pull_request:
     paths:
       - images/**
       - .github/workflows/build.yml
+      - .github/scripts/select-images.sh
 
 permissions:
   contents: read
@@ -34,10 +36,8 @@ jobs:
         id: images
         env:
           EVENT_NAME: ${{ github.event_name }}
-          EVENT_ACTION: ${{ github.event.action }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
           PUSH_BEFORE_SHA: ${{ github.event.before }}
           PUSH_HEAD_SHA: ${{ github.sha }}
           BASE_REPOSITORY: ${{ github.repository }}

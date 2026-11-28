@@ -18,23 +18,6 @@ resolve_range() {
   if [ "$EVENT_NAME" = pull_request ]; then
     base_sha=$PR_BASE_SHA
     head_sha=$PR_HEAD_SHA
-    if [ "$EVENT_ACTION" = synchronize ]; then
-      response=$(curl --silent --fail \
-        "https://api.github.com/repos/$BASE_REPOSITORY/actions/workflows/build.yml/runs?event=pull_request&status=success&per_page=100" || true)
-      if [ -z "$response" ]; then
-        response='{}'
-      fi
-      previous_sha=$(jq -r --arg number "$PR_NUMBER" '
-        [.workflow_runs[]?
-          | select(any(.pull_requests[]?; .number == ($number | tonumber)))
-          | .head_sha][0] // empty
-      ' <<< "$response")
-
-      if [[ "$previous_sha" =~ ^[0-9a-f]{40}$ ]]; then
-        base_sha=$previous_sha
-      fi
-    fi
-
     ensure_commit "$base_sha" "$BASE_REPOSITORY"
   fi
 }
@@ -42,6 +25,9 @@ resolve_range() {
 read_changed_files() {
   if [[ "$base_sha" =~ ^0+$ ]]; then
     git ls-tree -r --name-only "$head_sha"
+  elif [ "$EVENT_NAME" = pull_request ]; then
+    ensure_commit "$head_sha" "$HEAD_REPOSITORY"
+    git diff --name-only "$base_sha...$head_sha"
   else
     ensure_commit "$head_sha" "$HEAD_REPOSITORY"
     git diff --name-only "$base_sha" "$head_sha"
@@ -56,7 +42,7 @@ select_names() {
   selected_names=()
   while IFS= read -r path; do
     case "$path" in
-      .github/workflows/build.yml)
+      .github/workflows/build.yml | .github/scripts/select-images.sh)
         build_all=true
         ;;
       images/*/*)
@@ -98,12 +84,12 @@ write_matrix() {
   done <<< "$names"
 
   if [ "$include" = '[]' ]; then
-    echo 'has-images=false' >> "$GITHUB_OUTPUT"
+    printf 'has-images=false\n'
     include='[{"skip":true}]'
   else
-    echo 'has-images=true' >> "$GITHUB_OUTPUT"
+    printf 'has-images=true\n'
   fi
-  echo "matrix={\"include\":$include}" >> "$GITHUB_OUTPUT"
+  printf 'matrix={"include":%s}\n' "$include"
 }
 
 resolve_range
