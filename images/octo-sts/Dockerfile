@@ -3,7 +3,7 @@
 # renovate: datasource=go depName=github.com/octo-sts/app
 ARG IMAGE_VERSION=v0.7.2
 
-FROM golang:1.26.3-bookworm AS build
+FROM golang:1.27.3-bookworm AS build
 
 # A global ARG must be re-declared inside a build stage to be referenced there.
 ARG IMAGE_VERSION
