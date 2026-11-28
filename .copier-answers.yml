@@ -2,10 +2,10 @@
 _commit: v0.11.14
 _src_path: https://github.com/fohte/generic-boilerplate
 db: false
-description: Container image build for octo-sts
+description: '@fohte''s personal container image builds published to GHCR'
 is_public: true
 pr_title_check: false
-project_name: docker-octo-sts
+project_name: docker-images
 repo_id: '1241662932'
 repo_language: en
 subpackages: []
