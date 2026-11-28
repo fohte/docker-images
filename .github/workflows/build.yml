@@ -4,83 +4,186 @@ on:
   push:
     branches: [main]
     paths:
-      - Dockerfile
+      - images/**
       - .github/workflows/build.yml
   pull_request:
     paths:
-      - Dockerfile
+      - images/**
       - .github/workflows/build.yml
 
 permissions:
   contents: read
 
-env:
-  IMAGE: ghcr.io/fohte/octo-sts
-
 jobs:
-  build:
+  select-images:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      has-images: ${{ steps.images.outputs.has-images }}
+      matrix: ${{ steps.images.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          fetch-depth: 0
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
 
+      - name: Select changed images
+        id: images
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          EVENT_ACTION: ${{ github.event.action }}
+          PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PUSH_BEFORE_SHA: ${{ github.event.before }}
+          PUSH_HEAD_SHA: ${{ github.sha }}
+          BASE_REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          if [ "$EVENT_NAME" = pull_request ]; then
+            head_sha=$PR_HEAD_SHA
+            if [ "$EVENT_ACTION" = synchronize ]; then
+              base_sha=$(git rev-parse "$head_sha^1")
+            else
+              base_sha=$PR_BASE_SHA
+            fi
+          else
+            base_sha=$PUSH_BEFORE_SHA
+            head_sha=$PUSH_HEAD_SHA
+          fi
+
+          if [ "$EVENT_NAME" = pull_request ] && ! git cat-file -e "$base_sha^{commit}" 2>/dev/null; then
+            git fetch --no-tags "https://github.com/$BASE_REPOSITORY.git" "$base_sha"
+          fi
+
+          if [[ "$base_sha" =~ ^0+$ ]]; then
+            changed_files=$(git ls-tree -r --name-only "$head_sha")
+          else
+            changed_files=$(git diff --name-only "$base_sha" "$head_sha")
+          fi
+
+          build_all=false
+          selected_names=()
+          while IFS= read -r path; do
+            case "$path" in
+              .github/workflows/build.yml)
+                build_all=true
+                ;;
+              images/*/*)
+                name=${path#images/}
+                selected_names+=("${name%%/*}")
+                ;;
+            esac
+          done <<< "$changed_files"
+
+          if [ "$build_all" = true ]; then
+            selected_names=()
+            for dockerfile in images/*/Dockerfile; do
+              [ -f "$dockerfile" ] || continue
+              name=${dockerfile#images/}
+              selected_names+=("${name%/Dockerfile}")
+            done
+          fi
+
+          names=$(printf '%s\n' "${selected_names[@]}" | sed '/^$/d' | sort -u)
+          include='[]'
+          while IFS= read -r name; do
+            [ -n "$name" ] || continue
+            dockerfile="images/$name/Dockerfile"
+            [ -f "$dockerfile" ] || continue
+            version=$(sed -n 's/^ARG IMAGE_VERSION=//p' "$dockerfile" | head -n 1)
+            if [ -z "$version" ]; then
+              echo "ARG IMAGE_VERSION not found in $dockerfile" >&2
+              exit 1
+            fi
+            include=$(jq -c --arg name "$name" --arg context "images/$name" --arg version "$version" \
+              '. + [{name: $name, context: $context, version: $version}]' <<< "$include")
+          done <<< "$names"
+
+          if [ "$include" = '[]' ]; then
+            echo 'has-images=false' >> "$GITHUB_OUTPUT"
+            include='[{"skip":true}]'
+          else
+            echo 'has-images=true' >> "$GITHUB_OUTPUT"
+          fi
+          echo "matrix={\"include\":$include}" >> "$GITHUB_OUTPUT"
+
+  build-pr:
+    if: github.event_name == 'pull_request' && needs.select-images.outputs.has-images == 'true'
+    needs: select-images
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.select-images.outputs.matrix) }}
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          repository: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@d7f5e7f509e45cec5c76c4d5afdd7de93d0b3df5 # v4.1.0
+
+      - name: Build image
+        uses: docker/build-push-action@f9f3042f7e2789586610d6e8b85c8f03e5195baf # v7.2.0
+        with:
+          context: ${{ matrix.context }}
+          platforms: linux/amd64
+          tags: ghcr.io/${{ github.repository_owner }}/${{ matrix.name }}:${{ matrix.version }}
+
+  publish:
+    if: github.event_name == 'push' && needs.select-images.outputs.has-images == 'true'
+    needs: select-images
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJson(needs.select-images.outputs.matrix) }}
     permissions:
       contents: read
       packages: write
       # Required for cosign keyless signing via GitHub OIDC.
       id-token: write
-
     steps:
       - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
         with:
+          ref: ${{ github.sha }}
           persist-credentials: false
-
-      - name: Extract octo-sts version
-        id: version
-        run: |
-          version=$(sed -n 's/^ARG OCTO_STS_VERSION=//p' Dockerfile | head -n 1)
-          if [ -z "$version" ]; then
-            echo "OCTO_STS_VERSION not found in Dockerfile" >&2
-            exit 1
-          fi
-          echo "version=$version" >> "$GITHUB_OUTPUT"
 
       - uses: docker/setup-buildx-action@d7f5e7f509e45cec5c76c4d5afdd7de93d0b3df5 # v4.1.0
 
       - name: Install cosign
-        if: github.event_name == 'push'
         uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
 
-      # Authentication is unnecessary for PR builds that do not push; log in only on push to main.
       - name: Log in to GitHub Container Registry
-        if: github.event_name == 'push'
         uses: docker/login-action@650006c6eb7dba73a995cc03b0b2d7f5ca915bee # v4.2.0
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Build and push
+      - name: Build and push image
         id: build
         uses: docker/build-push-action@f9f3042f7e2789586610d6e8b85c8f03e5195baf # v7.2.0
         with:
-          context: .
+          context: ${{ matrix.context }}
           platforms: linux/amd64
-          # Verify only that the build succeeds on PRs; publish only on push to main.
-          push: ${{ github.event_name == 'push' }}
-          tags: ${{ env.IMAGE }}:${{ steps.version.outputs.version }}
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/${{ matrix.name }}:${{ matrix.version }}
           # The version tag is reused across rebuilds, so record the source commit
-          # to trace which commit a given digest was built from.
+          # to trace which digest was built from this repository commit.
           labels: org.opencontainers.image.revision=${{ github.sha }}
-          # SLSA build provenance and SBOM attestations require pushing an OCI index,
-          # so generate them only on push to main.
-          provenance: ${{ github.event_name == 'push' && 'mode=max' || 'false' }}
-          sbom: ${{ github.event_name == 'push' }}
+          provenance: mode=max
+          sbom: true
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
-      # Keyless signature bound to this workflow's OIDC identity; no key management.
-      # --recursive also signs the child manifests (image, provenance, SBOM) the
-      # OCI index references, not just the index manifest itself.
       - name: Sign image
-        if: github.event_name == 'push'
         env:
           DIGEST: ${{ steps.build.outputs.digest }}
+          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.name }}
         run: cosign sign --yes --recursive "${IMAGE}@${DIGEST}"

@@ -2,13 +2,12 @@
   $schema: 'https://docs.renovatebot.com/renovate-schema.json',
   extends: [
     'github>fohte/renovate-config:base.json5',
-    // Track the `OCTO_STS_VERSION` ARG in the Dockerfile via its `# renovate:` comment.
+    // Track image dependencies from IMAGE_VERSION ARGs via their `# renovate:` comments.
     'customManagers:dockerfileVersions',
   ],
   packageRules: [
     {
-      // octo-sts is the sole runtime dependency of this repo; bump it ahead of
-      // anything else so it never gets stuck behind `prConcurrentLimit`.
+      // Keep octo-sts updates ahead of other dependency updates.
       matchDatasources: ['go'],
       matchPackageNames: ['github.com/octo-sts/app'],
       prPriority: 100,
