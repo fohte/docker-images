@@ -13,11 +13,11 @@ Image versions come from the `IMAGE_VERSION` ARG in each Dockerfile. Add a `# re
 
 ## octo-sts
 
-This image packages [octo-sts](https://github.com/octo-sts/app)'s `cmd/app`, the Security Token Service for GitHub Apps. The source has no official container image or Dockerfile, so this repository builds and publishes it as `ghcr.io/fohte/octo-sts`.
+This image packages [octo-sts](https://github.com/octo-sts/app)'s `cmd/app` as `ghcr.io/fohte/octo-sts`.
 
 Renovate tracks the octo-sts dependency through the `go` datasource. The image is published only with its version tag; no `:latest` tag is added.
 
-The version tag is **mutable**. Changes to the Dockerfile or base images trigger a rebuild and re-push under the same tag, so a tag may point to different digests over time. Immutability is guaranteed by the digest (`sha256:...`), not by the tag. Consumers should pin by digest (see [Consuming the image](#consuming-the-image)).
+The version tag is **mutable**. Changes to the Dockerfile or its base image references trigger a rebuild and re-push under the same tag, so a tag may point to different digests over time. Immutability is guaranteed by the digest (`sha256:...`), not by the tag. Consumers should pin by digest (see [Consuming the image](#consuming-the-image)).
 
 ## Build and publish
 

@@ -37,79 +37,12 @@ jobs:
           EVENT_ACTION: ${{ github.event.action }}
           PR_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
           PUSH_BEFORE_SHA: ${{ github.event.before }}
           PUSH_HEAD_SHA: ${{ github.sha }}
           BASE_REPOSITORY: ${{ github.repository }}
-        run: |
-          set -euo pipefail
-
-          if [ "$EVENT_NAME" = pull_request ]; then
-            head_sha=$PR_HEAD_SHA
-            if [ "$EVENT_ACTION" = synchronize ]; then
-              base_sha=$(git rev-parse "$head_sha^1")
-            else
-              base_sha=$PR_BASE_SHA
-            fi
-          else
-            base_sha=$PUSH_BEFORE_SHA
-            head_sha=$PUSH_HEAD_SHA
-          fi
-
-          if [ "$EVENT_NAME" = pull_request ] && ! git cat-file -e "$base_sha^{commit}" 2>/dev/null; then
-            git fetch --no-tags "https://github.com/$BASE_REPOSITORY.git" "$base_sha"
-          fi
-
-          if [[ "$base_sha" =~ ^0+$ ]]; then
-            changed_files=$(git ls-tree -r --name-only "$head_sha")
-          else
-            changed_files=$(git diff --name-only "$base_sha" "$head_sha")
-          fi
-
-          build_all=false
-          selected_names=()
-          while IFS= read -r path; do
-            case "$path" in
-              .github/workflows/build.yml)
-                build_all=true
-                ;;
-              images/*/*)
-                name=${path#images/}
-                selected_names+=("${name%%/*}")
-                ;;
-            esac
-          done <<< "$changed_files"
-
-          if [ "$build_all" = true ]; then
-            selected_names=()
-            for dockerfile in images/*/Dockerfile; do
-              [ -f "$dockerfile" ] || continue
-              name=${dockerfile#images/}
-              selected_names+=("${name%/Dockerfile}")
-            done
-          fi
-
-          names=$(printf '%s\n' "${selected_names[@]}" | sed '/^$/d' | sort -u)
-          include='[]'
-          while IFS= read -r name; do
-            [ -n "$name" ] || continue
-            dockerfile="images/$name/Dockerfile"
-            [ -f "$dockerfile" ] || continue
-            version=$(sed -n 's/^ARG IMAGE_VERSION=//p' "$dockerfile" | head -n 1)
-            if [ -z "$version" ]; then
-              echo "ARG IMAGE_VERSION not found in $dockerfile" >&2
-              exit 1
-            fi
-            include=$(jq -c --arg name "$name" --arg context "images/$name" --arg version "$version" \
-              '. + [{name: $name, context: $context, version: $version}]' <<< "$include")
-          done <<< "$names"
-
-          if [ "$include" = '[]' ]; then
-            echo 'has-images=false' >> "$GITHUB_OUTPUT"
-            include='[{"skip":true}]'
-          else
-            echo 'has-images=true' >> "$GITHUB_OUTPUT"
-          fi
-          echo "matrix={\"include\":$include}" >> "$GITHUB_OUTPUT"
+          HEAD_REPOSITORY: ${{ github.event.pull_request.head.repo.full_name || github.repository }}
+        run: bash .github/scripts/select-images.sh >> "$GITHUB_OUTPUT"
 
   build-pr:
     if: github.event_name == 'pull_request' && needs.select-images.outputs.has-images == 'true'
