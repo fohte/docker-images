@@ -2,6 +2,7 @@
 
 # renovate:git-digest datasource=git-refs depName=mf-dashboard packageName=https://github.com/fohte/mf-dashboard
 ARG IMAGE_VERSION=9139ebcecf7cbee219ffcce1380078aadbcfd07c
+ARG DASHBOARD_URL=https://mf-dashboard.fohte.net
 
 FROM scratch AS source
 ARG IMAGE_VERSION
@@ -14,7 +15,7 @@ ENV PNPM_HOME=/pnpm \
     COREPACK_ENABLE_DOWNLOAD_PROMPT=0 \
     PATH=/pnpm:$PATH \
     HOME=/home/node
-ARG DASHBOARD_URL=https://mf-dashboard.fohte.net
+ARG DASHBOARD_URL
 ARG NEXT_PUBLIC_BASE_PATH=
 ARG NEXT_PUBLIC_SIMULATOR_CURRENT_AGE=
 ARG NEXT_PUBLIC_SIMULATOR_INITIAL_AMOUNT=
@@ -73,7 +74,7 @@ COPY --from=source /source/ .
 RUN cd apps/web && ./node_modules/.bin/next build
 
 FROM node:26.13.0-bookworm-slim AS runner
-ARG DASHBOARD_URL=https://mf-dashboard.fohte.net
+ARG DASHBOARD_URL
 WORKDIR /app
 ENV NODE_ENV=production \
     DASHBOARD_URL=${DASHBOARD_URL} \
