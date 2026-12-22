@@ -73,8 +73,10 @@ COPY --from=source /source/ .
 RUN cd apps/web && ./node_modules/.bin/next build
 
 FROM node:26.13.0-bookworm-slim AS runner
+ARG DASHBOARD_URL=https://mf-dashboard.fohte.net
 WORKDIR /app
 ENV NODE_ENV=production \
+    DASHBOARD_URL=${DASHBOARD_URL} \
     HOSTNAME=0.0.0.0 \
     PORT=8765 \
     HOME=/home/node
