@@ -2,10 +2,33 @@
   $schema: 'https://docs.renovatebot.com/renovate-schema.json',
   extends: [
     'github>fohte/renovate-config:base.json5',
-    // Track image dependencies from IMAGE_VERSION ARGs via their `# renovate:` comments.
     'customManagers:dockerfileVersions',
   ],
+  customManagers: [
+    {
+      customType: 'regex',
+      managerFilePatterns: [
+        '/^images\\/mf-dashboard-(web|crawler|mcp)\\/Dockerfile$/',
+      ],
+      matchStrings: [
+        '# renovate:git-digest datasource=git-refs depName=mf-dashboard packageName=https://github\\.com/fohte/mf-dashboard\\sARG IMAGE_VERSION=(?<currentDigest>[a-f0-9]{40})',
+      ],
+      // The SHA is a digest of the fork's main branch, not a version to compare.
+      currentValueTemplate: 'main',
+      datasourceTemplate: 'git-refs',
+      depNameTemplate: 'mf-dashboard',
+      packageNameTemplate: 'https://github.com/fohte/mf-dashboard',
+      autoReplaceStringTemplate: '# renovate:git-digest datasource=git-refs depName=mf-dashboard packageName=https://github.com/fohte/mf-dashboard\nARG IMAGE_VERSION={{{newDigest}}}',
+    },
+  ],
   packageRules: [
+    {
+      // Git refs have no release timestamps, and fork main is reviewed before updates.
+      matchDatasources: ['git-refs'],
+      matchPackageNames: ['https://github.com/fohte/mf-dashboard'],
+      minimumReleaseAge: null,
+      automerge: true,
+    },
     {
       // Keep octo-sts updates ahead of other dependency updates.
       matchDatasources: ['go'],
