@@ -1,29 +1,24 @@
 {
   $schema: 'https://docs.renovatebot.com/renovate-schema.json',
-  extends: ['github>fohte/renovate-config:base.json5'],
+  extends: [
+    'github>fohte/renovate-config:base.json5',
+    'customManagers:dockerfileVersions',
+  ],
   customManagers: [
-    {
-      customType: 'regex',
-      managerFilePatterns: ['/^images\\/octo-sts\\/Dockerfile$/'],
-      matchStrings: [
-        '# renovate: datasource=(?<datasource>[a-zA-Z0-9-._]+?) depName=(?<depName>[^\\s]+?)(?: (lookupName|packageName)=(?<packageName>[^\\s]+?))?(?: versioning=(?<versioning>[^\\s]+?))?(?: extractVersion=(?<extractVersion>[^\\s]+?))?(?: registryUrl=(?<registryUrl>[^\\s]+?))?\\s(?:ENV|ARG)\\s+[A-Za-z0-9_]+?_VERSION[ =]["\']?(?<currentValue>.+?)["\']?\\s',
-      ],
-      versioningTemplate: '{{#if versioning}}{{{versioning}}}{{else}}semver{{/if}}',
-    },
     {
       customType: 'regex',
       managerFilePatterns: [
         '/^images\\/mf-dashboard-(web|crawler|mcp)\\/Dockerfile$/',
       ],
       matchStrings: [
-        '# renovate: datasource=git-refs depName=mf-dashboard packageName=https://github\\.com/fohte/mf-dashboard\\sARG IMAGE_VERSION=(?<currentDigest>[a-f0-9]{40})',
+        '# renovate:git-digest datasource=git-refs depName=mf-dashboard packageName=https://github\\.com/fohte/mf-dashboard\\sARG IMAGE_VERSION=(?<currentDigest>[a-f0-9]{40})',
       ],
       // The SHA is a digest of the fork's main branch, not a version to compare.
       currentValueTemplate: 'main',
       datasourceTemplate: 'git-refs',
       depNameTemplate: 'mf-dashboard',
       packageNameTemplate: 'https://github.com/fohte/mf-dashboard',
-      autoReplaceStringTemplate: '# renovate: datasource=git-refs depName=mf-dashboard packageName=https://github.com/fohte/mf-dashboard\nARG IMAGE_VERSION={{{newDigest}}}',
+      autoReplaceStringTemplate: '# renovate:git-digest datasource=git-refs depName=mf-dashboard packageName=https://github.com/fohte/mf-dashboard\nARG IMAGE_VERSION={{{newDigest}}}',
     },
   ],
   packageRules: [

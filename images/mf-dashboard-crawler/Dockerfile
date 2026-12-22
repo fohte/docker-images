@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-# renovate: datasource=git-refs depName=mf-dashboard packageName=https://github.com/fohte/mf-dashboard
+# renovate:git-digest datasource=git-refs depName=mf-dashboard packageName=https://github.com/fohte/mf-dashboard
 ARG IMAGE_VERSION=9139ebcecf7cbee219ffcce1380078aadbcfd07c
 
 FROM scratch AS source
@@ -55,6 +55,7 @@ RUN package_manager=$(node -p "require('./package.json').packageManager") \
 COPY --from=source /source/ .
 
 RUN mkdir -p /app/data /app/crawler-state \
+    && chown node:node /app/data \
     && chmod 1777 /app/crawler-state \
     && chmod 0755 /app/docker/crawler/entrypoint.sh
 LABEL org.opencontainers.image.source="https://github.com/fohte/docker-images"

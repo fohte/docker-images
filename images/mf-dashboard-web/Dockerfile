@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 
-# renovate: datasource=git-refs depName=mf-dashboard packageName=https://github.com/fohte/mf-dashboard
+# renovate:git-digest datasource=git-refs depName=mf-dashboard packageName=https://github.com/fohte/mf-dashboard
 ARG IMAGE_VERSION=9139ebcecf7cbee219ffcce1380078aadbcfd07c
 
 FROM scratch AS source
