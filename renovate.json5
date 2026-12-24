@@ -28,6 +28,8 @@
       matchPackageNames: ['https://github.com/fohte/mf-dashboard'],
       minimumReleaseAge: null,
       automerge: true,
+      // Unreviewed PRs for other dependencies must not hold back publishing fork main.
+      prConcurrentLimit: 0,
     },
     {
       // Keep octo-sts updates ahead of other dependency updates.
